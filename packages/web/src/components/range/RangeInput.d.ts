@@ -19,6 +19,7 @@ export interface RangeInputProps extends CommonProps {
 	selectedValue?: types.selectedValue;
 	includeNullValues?: boolean;
 	showHistogram?: boolean;
+	showSlider?: boolean;
 	index?: string;
 	preferencesPath?: string;
 	queryFormat?: types.queryFormatDate;
