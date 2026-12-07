@@ -102,7 +102,12 @@ class ToggleButton extends Component {
 	static parseValue = (value, props) => {
 		if (Array.isArray(value)) {
 			if (typeof value[0] === 'string') {
-				return props.data.filter(item => value.includes(item.value));
+				// URLParams store multiSelect selections by their labels,
+				// so fall back to the label when no item has it as a value
+				const isItemValue = val => props.data.some(item => item.value === val);
+				return props.data.filter(item =>
+					value.includes(item.value)
+					|| (value.includes(item.label) && !isItemValue(item.label)));
 			}
 			return value;
 		}
