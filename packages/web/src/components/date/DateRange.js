@@ -27,6 +27,14 @@ import CancelSvg from '../shared/CancelSvg';
 import PreferencesConsumer from '../basic/PreferencesConsumer';
 import ComponentWrapper from '../basic/ComponentWrapper';
 
+// `new Date('YYYY-MM-DD')` is parsed as UTC midnight, which is the previous
+// calendar day in timezones behind UTC. dayjs parses date strings without an
+// offset in local time, so the 'YYYY-MM-DD' values this component stores in
+// the selectedValues map round-trip to the same day.
+const parseLocalDate = date => dayjs(typeof date === 'string' ? date : new Date(date));
+const toNativeDate = date =>
+	(typeof date === 'string' && date ? parseLocalDate(date).toDate() : unwrapToNativeDate(date));
+
 class DateRange extends Component {
 	constructor(props) {
 		super(props);
@@ -35,14 +43,14 @@ class DateRange extends Component {
 		if (props.selectedValue) {
 			if (Array.isArray(props.selectedValue)) {
 				currentDate = {
-					start: dayjs(new Date(props.selectedValue[0])).toISOString(),
-					end: dayjs(new Date(props.selectedValue[1])).toISOString(),
+					start: parseLocalDate(props.selectedValue[0]).toISOString(),
+					end: parseLocalDate(props.selectedValue[1]).toISOString(),
 				};
 			} else {
 				const { start, end } = props.selectedValue;
 				currentDate = {
-					start: dayjs(new Date(start)).toISOString(),
-					end: dayjs(new Date(end)).toISOString(),
+					start: parseLocalDate(start).toISOString(),
+					end: parseLocalDate(end).toISOString(),
 				};
 			}
 		}
@@ -125,7 +133,7 @@ class DateRange extends Component {
 	}
 
 	formatInputDate = (date) => {
-		const dayjsDate = dayjs(new Date(date));
+		const dayjsDate = parseLocalDate(date);
 		return dayjsDate.isValid() ? dayjsDate.format('YYYY-MM-DD') : '';
 	};
 
@@ -285,8 +293,8 @@ class DateRange extends Component {
 		let modCurrentDate = currentDate;
 		if (typeof currentDate.start === 'string' || typeof currentDate.end === 'string') {
 			modCurrentDate = {
-				start: currentDate.start ? dayjs(new Date(currentDate.start)).toISOString() : '',
-				end: currentDate.end ? dayjs(new Date(currentDate.end)).toISOString() : '',
+				start: currentDate.start ? parseLocalDate(currentDate.start).toISOString() : '',
+				end: currentDate.end ? parseLocalDate(currentDate.end).toISOString() : '',
 			};
 		}
 		if (modCurrentDate && !(modCurrentDate.start === '' && modCurrentDate.end === '')) {
@@ -342,8 +350,8 @@ class DateRange extends Component {
 
 	render() {
 		const { currentDate, dateHovered } = this.state;
-		const start = currentDate ? unwrapToNativeDate(currentDate.start) : '';
-		const end = currentDate ? unwrapToNativeDate(currentDate.end) : '';
+		const start = currentDate ? toNativeDate(currentDate.start) : '';
+		const end = currentDate ? toNativeDate(currentDate.end) : '';
 		const endDay = currentDate ? dateHovered : '';
 		const selectedDays = [start, { from: start, to: endDay }];
 		const modifiers = { start, end: endDay };
