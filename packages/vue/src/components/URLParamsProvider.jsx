@@ -8,6 +8,15 @@ import Base from '../styles/Base';
 const { setHeaders, setValue } = Actions;
 const { isEqual } = helper;
 
+// History entries are written on a trailing debounce. Typing a word (or
+// dragging a slider) produces a change per keystroke/frame; writing each
+// one with `pushState` floods the browser history, so pressing the back
+// button only rewinds a single character at a time. Coalescing changes
+// that arrive within this window into a single history entry means a
+// burst of typing creates one entry with the final value, and the back
+// button returns to the state from before the burst started.
+export const URL_PARAMS_HISTORY_UPDATE_DELAY = 500;
+
 const URLParamsProvider = {
 	name: 'URLParamsProvider',
 
@@ -23,6 +32,9 @@ const URLParamsProvider = {
 		this.init();
 
 		window.onpopstate = () => {
+			// A pending debounced push must not fire after navigation,
+			// otherwise it would overwrite the entry just navigated to.
+			this.clearPendingHistoryPush();
 			this.init();
 			const activeComponents = Array.from(this.params.keys());
 			// remove inactive components from selectedValues
@@ -65,6 +77,12 @@ const URLParamsProvider = {
 			});
 		};
 	},
+	beforeUnmount() {
+		this.clearPendingHistoryPush();
+	},
+	beforeDestroy() {
+		this.clearPendingHistoryPush();
+	},
 	watch: {
 		$route() {
 			// this ensures the url params change are handled
@@ -74,10 +92,16 @@ const URLParamsProvider = {
 		},
 		selectedValues(newVal, oldVal) {
 			if (!isEqual(newVal, oldVal)) {
-				this.searchString = this.$props.getSearchParams
-					? this.$props.getSearchParams()
-					: window.location.search;
-				this.params = new URLSearchParams(this.searchString);
+				// While a debounced history push is pending, `window.location`
+				// still holds the previous URL. Rebuilding `this.params` from
+				// it would drop the changes accumulated in the pending push,
+				// so keep mutating the pending params until it is flushed.
+				if (!this.hasPendingHistoryPush) {
+					this.searchString = this.$props.getSearchParams
+						? this.$props.getSearchParams()
+						: window.location.search;
+					this.params = new URLSearchParams(this.searchString);
+				}
 				const currentComponents = Object.keys(newVal);
 				const urlComponents = Array.from(this.params.keys());
 				let shouldPushHistory = false;
@@ -143,7 +167,7 @@ const URLParamsProvider = {
 				}
 
 				if (shouldPushHistory) {
-					this.pushToHistory();
+					this.schedulePushToHistory();
 				}
 			}
 		},
@@ -222,8 +246,50 @@ const URLParamsProvider = {
 			return false;
 		},
 
+		clearPendingHistoryPush() {
+			if (this.historyPushTimer) {
+				clearTimeout(this.historyPushTimer);
+				this.historyPushTimer = null;
+			}
+			this.hasPendingHistoryPush = false;
+		},
+
+		schedulePushToHistory() {
+			// Trailing debounce: every new change resets the timer, so a
+			// continuous burst of changes (e.g. typing) results in a single
+			// history entry carrying the final value.
+			this.clearPendingHistoryPush();
+			this.hasPendingHistoryPush = true;
+			this.historyPushTimer = setTimeout(() => {
+				this.historyPushTimer = null;
+				this.hasPendingHistoryPush = false;
+				this.pushToHistory();
+			}, URL_PARAMS_HISTORY_UPDATE_DELAY);
+		},
+
 		pushToHistory() {
+			this.clearPendingHistoryPush();
 			const paramsSting = this.params.toString() ? `?${this.params.toString()}` : '';
+
+			// A burst can end where it started (e.g. typing then deleting
+			// the text again before the debounce fires). Pushing the
+			// unchanged URL would add a duplicate entry that the back
+			// button appears to do nothing on, so skip it. The current
+			// params are only a trustworthy comparison when they are read
+			// from the same source that history is written to.
+			const canReadCurrentParams = !this.$props.setSearchParams || this.$props.getSearchParams;
+			if (canReadCurrentParams) {
+				const currentSearchParams = this.$props.getSearchParams
+					? this.$props.getSearchParams()
+					: window.location.search;
+				const currentParamsString = new URLSearchParams(currentSearchParams || '').toString();
+				const currentParamsSting = currentParamsString ? `?${currentParamsString}` : '';
+				if (currentParamsSting === paramsSting) {
+					this.init();
+					return;
+				}
+			}
+
 			const base = window.location.href.split('?')[0];
 			const newURL = `${base}${paramsSting}`;
 
