@@ -92,6 +92,17 @@ function getPrecision(a) {
 	return p;
 }
 
+function isValidLatLng(location) {
+	return (
+		location
+		&& typeof location === 'object'
+		&& typeof Number(location.lat) === 'number'
+		&& !Number.isNaN(Number(location.lat))
+		&& typeof Number(location.lng) === 'number'
+		&& !Number.isNaN(Number(location.lng))
+	);
+}
+
 function withDistinctLat(loc, count) {
 	const length = getPrecision(loc.lat);
 	const noiseFactor = length >= 6 ? 4 : length - 2;
@@ -124,6 +135,11 @@ class ReactiveMap extends Component {
 			= this.mapStyles.find(style => style.label === props.defaultMapStyle)
 			|| this.mapStyles[0];
 
+		// Initialize the map center and zoom using the URL params (if present)
+		// when the `URLParams` prop is enabled. The URL value takes precedence
+		// over the `defaultCenter` and `defaultZoom` props.
+		const urlMapParams = this.getURLMapParams(props);
+
 		this.state = {
 			currentMapStyle,
 			from: props.currentPage * props.size || 0,
@@ -131,7 +147,7 @@ class ReactiveMap extends Component {
 			currentPage: props.currentPage,
 			mapBoxBounds: null,
 			searchAsMove: props.searchAsMove,
-			zoom: props.defaultZoom,
+			zoom: urlMapParams.zoom || props.defaultZoom,
 			preserveCenter: false,
 		};
 
@@ -384,6 +400,54 @@ class ReactiveMap extends Component {
 		this.props.removeComponent(this.internalComponent);
 	}
 
+	// returns the map center and zoom level stored in the URL (if any)
+	// eslint-disable-next-line react/sort-comp
+	getURLMapParams(props = this.props) {
+		const urlMapValue = props.mapStateURLParam && props.mapStateURLParam.value;
+		const result = { center: null, zoom: null };
+		if (urlMapValue && typeof urlMapValue === 'object') {
+			const { location, zoom } = urlMapValue;
+			if (isValidLatLng(location)) {
+				result.center = {
+					lat: Number(location.lat),
+					lng: Number(location.lng),
+				};
+			}
+			if (typeof zoom === 'number' && !Number.isNaN(zoom)) {
+				result.zoom = zoom;
+			}
+		}
+		return result;
+	}
+
+	// writes the map's current center and zoom level to the URL
+	// when the `URLParams` prop is enabled
+	setMapParamsInURL() {
+		const {
+			URLParams, mapRef, setPageURL, componentId,
+		} = this.props;
+		if (!URLParams) return;
+		if (!mapRef || typeof mapRef.getCenter !== 'function') return;
+		const currentCenter = mapRef.getCenter();
+		const { zoom: currentZoom } = this.state;
+		const zoom = typeof mapRef.getZoom === 'function' ? mapRef.getZoom() : currentZoom;
+		if (!currentCenter) return;
+		const lat = typeof currentCenter.lat === 'function' ? currentCenter.lat() : currentCenter.lat;
+		const lng = typeof currentCenter.lng === 'function' ? currentCenter.lng() : currentCenter.lng;
+		if (isValidLatLng({ lat, lng })) {
+			setPageURL(
+				`${componentId}-map`,
+				{
+					location: { lat, lng },
+					zoom,
+				},
+				`${componentId}-map`,
+				false,
+				true,
+			);
+		}
+	}
+
 	updateState = (newState) => {
 		this.setState({
 			...newState,
@@ -521,7 +585,9 @@ class ReactiveMap extends Component {
 	getArrPosition = location => ({ lat: location.lat, lon: location.lon || location.lng });
 
 	getGeoDistanceQuery = () => {
-		const center = this.props.center || this.props.defaultCenter;
+		const { center: centerProp, defaultCenter } = this.props;
+		const urlMapCenter = this.getURLMapParams().center;
+		const center = centerProp || urlMapCenter || defaultCenter;
 		if (center && this.props.defaultRadius) {
 			// skips geo bounding box query on initial load
 			this.skipBoundingBox = true;
@@ -741,6 +807,8 @@ class ReactiveMap extends Component {
 	};
 
 	getDefaultCenter = () => {
+		const urlMapCenter = this.getURLMapParams().center;
+		if (urlMapCenter) return this.parseLocation(urlMapCenter);
 		if (this.props.defaultCenter) return this.parseLocation(this.props.defaultCenter);
 		return this.parseLocation(MAP_CENTER);
 	};
@@ -856,6 +924,7 @@ class ReactiveMap extends Component {
 			const executeUpdate = !!this.props.center;
 			this.setGeoQuery(executeUpdate);
 		}
+		this.setMapParamsInURL();
 		if (this.props.mapProps.onIdle) this.props.mapProps.onIdle();
 	};
 
@@ -869,6 +938,9 @@ class ReactiveMap extends Component {
 					this.setGeoQuery(true);
 				},
 			);
+		}
+		if (this.props.URLParams) {
+			this.setMapParamsInURL();
 		}
 		if (this.props.mapProps.onDragEnd) this.props.mapProps.onDragEnd();
 	};
@@ -893,6 +965,9 @@ class ReactiveMap extends Component {
 				this.setState({
 					zoom,
 				});
+			}
+			if (this.props.URLParams) {
+				this.setMapParamsInURL();
 			}
 			if (this.props.mapProps.onZoomChanged) this.props.mapProps.onZoomChanged();
 		}
@@ -1006,6 +1081,7 @@ ReactiveMap.propTypes = {
 	updateComponentProps: types.funcRequired,
 	onQueryChange: types.func,
 	setPageURL: types.func,
+	mapStateURLParam: types.props,
 	setQueryOptions: types.funcRequired,
 	updateQuery: types.funcRequired,
 	watchComponent: types.funcRequired,
@@ -1079,6 +1155,7 @@ const mapStateToProps = (state, props) => ({
 		(state.selectedValues[`${props.componentId}-page`]
 			&& state.selectedValues[`${props.componentId}-page`].value - 1)
 		|| 0,
+	mapStateURLParam: state.selectedValues[`${props.componentId}-map`] || null,
 	time: (state.hits[props.componentId] && state.hits[props.componentId].time) || 0,
 	error: state.error[props.componentId],
 	isLoading: state.isLoading[props.componentId] || false,
