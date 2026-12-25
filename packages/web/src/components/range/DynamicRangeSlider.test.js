@@ -536,3 +536,56 @@ it('should display tooltip', () => {
 		.toJSON();
 	expect(elem).toMatchSnapshot();
 });
+
+const renderWithInputs = props => renderer.create(
+	<ReactiveBase app="test" url="http://localhost:8000" credentials="test:test">
+		<DynamicRangeSlider
+			componentId="DynamicRangeMock"
+			dataField="books_count"
+			mode="test"
+			showInputs
+			mockData={{
+				DynamicRangeMock: { aggregations: HISTOGRAM_DATA },
+				DynamicRangeMock__range__internal: { aggregations: MOCK_RANGE_DATA },
+			}}
+			{...props}
+		/>
+	</ReactiveBase>,
+);
+
+it('edits the selected range within the dynamic bounds', () => {
+	const onValueChange = jest.fn();
+	const slider = renderWithInputs({ onValueChange });
+	const inputs = () => slider.root.findAllByType('input');
+	expect(inputs().map(input => input.props.defaultValue)).toEqual([1, 3455]);
+	inputs()[0].props.onBlur({ currentTarget: { valueAsNumber: 10 } });
+	expect(onValueChange).toHaveBeenCalledWith([10, 3455]);
+	expect(inputs()[1].props.min).toBe(10);
+	inputs()[1].props.onBlur({ currentTarget: { valueAsNumber: 25 } });
+	expect(onValueChange).toHaveBeenCalledWith([10, 25]);
+	expect(inputs()[0].props.max).toBe(25);
+	onValueChange.mockClear();
+	inputs()[0].props.onBlur({ currentTarget: { valueAsNumber: 26 } });
+	expect(onValueChange).not.toHaveBeenCalled();
+});
+
+it('restores invalid edits and leaves controlled input changes to the parent', () => {
+	const onChange = jest.fn();
+	const slider = renderWithInputs({ value: (start, end) => ({ start, end }), onChange });
+	const [start, end] = slider.root.findAllByType('input');
+	[NaN, 0, 3456].forEach((valueAsNumber) => {
+		const currentTarget = { valueAsNumber };
+		start.props.onBlur({ currentTarget });
+		expect(currentTarget.value).toBe(1);
+	});
+	end.props.onBlur({ currentTarget: { valueAsNumber: 3456 } });
+	expect(onChange).not.toHaveBeenCalled();
+	end.props.onBlur({ currentTarget: { valueAsNumber: 20 } });
+	expect(onChange).toHaveBeenCalledWith([1, 20]);
+	expect(end.props.defaultValue).toBe(3455);
+});
+
+it('does not render numeric fields for date ranges', () => {
+	const slider = renderWithInputs({ queryFormat: 'epoch_millis' });
+	expect(slider.root.findAllByType('input')).toHaveLength(0);
+});
