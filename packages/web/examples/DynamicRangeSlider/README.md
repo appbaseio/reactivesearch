@@ -1,3 +1,19 @@
+# DynamicRangeSlider
+
+With the local web package, add `showInputs` to the slider to edit the selected
+range by typing. The labels still show the minimum and maximum from the data.
+
+```jsx
+<DynamicRangeSlider componentId="BookSensor" dataField="books_count" showInputs />
+```
+
+![Available bounds of 1 and 3455 books, with 300 to 2500 selected](numeric-inputs.png)
+
+Press Enter or leave a field to apply a value. Empty entries, values outside
+the available range and bounds that cross revert to the last selection.
+Dragging the handles updates both fields. The inputs are off by default and
+only apply to numeric ranges.
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).

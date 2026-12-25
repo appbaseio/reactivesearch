@@ -19,6 +19,8 @@ export interface DynamicRangeSliderProps extends CommonProps {
 	rangeLabels?: (...args: any[]) => any;
 	react?: types.react;
 	showHistogram?: boolean;
+	/** Edit the selected numeric bounds on blur or Enter. */
+	showInputs?: boolean;
 	snap?: boolean;
 	loader?: any;
 	stepValue?: number;

@@ -40,6 +40,8 @@ import HistogramContainer from './addons/HistogramContainer';
 import RangeLabel from './addons/RangeLabel';
 import SliderHandle from './addons/SliderHandle';
 import Slider from '../../styles/Slider';
+import Flex from '../../styles/Flex';
+import Input from '../../styles/Input';
 import Title from '../../styles/Title';
 import { rangeLabelsContainer } from '../../styles/Label';
 import { connect, formatDateString, getNumericRangeArray, getValidPropsKeys } from '../../utils';
@@ -615,6 +617,46 @@ class DynamicRangeSlider extends Component {
 		};
 	};
 
+	renderInput(index) {
+		const { componentId, innerClass, themePreset } = this.props;
+		const { currentValue, range } = this.state;
+		const isStart = index === 0;
+		const min = isStart ? range.start : currentValue[0];
+		const max = isStart ? currentValue[1] : range.end;
+		const value = currentValue[index];
+
+		return (
+			<Input
+				key={value}
+				type="number"
+				aria-label={`${componentId}-${isStart ? 'start' : 'end'}-input`}
+				className={getClassName(innerClass, 'input') || null}
+				themePreset={themePreset}
+				min={min}
+				max={max}
+				step="any"
+				defaultValue={value}
+				onKeyDown={(event) => {
+					if (event.key === 'Enter') {
+						event.preventDefault();
+						event.currentTarget.blur();
+					}
+				}}
+				onBlur={(event) => {
+					const { currentTarget } = event;
+					const { valueAsNumber } = currentTarget;
+					// Keep the committed value until the slider accepts the edit.
+					currentTarget.value = value;
+					if (valueAsNumber >= min && valueAsNumber <= max) {
+						const values = currentValue.slice();
+						values[index] = valueAsNumber;
+						this.handleSlider({ values });
+					}
+				}}
+			/>
+		);
+	}
+
 	renderHistogram() {
 		if (this.props.isLoading && this.props.loader) {
 			return this.props.loader;
@@ -685,6 +727,13 @@ class DynamicRangeSlider extends Component {
 						{endLabel}
 					</RangeLabel>
 				</div>
+				{this.props.showInputs && !isValidDateRangeQueryFormat(this.props.queryFormat) && (
+					<Flex alignItems="center">
+						<Flex flex={2}>{this.renderInput(0)}</Flex>
+						<Flex flex={1} justifyContent="center">–</Flex>
+						<Flex flex={2}>{this.renderInput(1)}</Flex>
+					</Flex>
+				)}
 			</Slider>
 		);
 	}
@@ -726,6 +775,8 @@ DynamicRangeSlider.propTypes = {
 	rangeLabels: types.func,
 	react: types.react,
 	showHistogram: types.bool,
+	showInputs: types.bool,
+	themePreset: types.themePreset,
 	showFilter: types.bool,
 	tooltipTrigger: types.tooltipTrigger,
 	renderTooltipData: types.func,
@@ -746,6 +797,7 @@ DynamicRangeSlider.propTypes = {
 DynamicRangeSlider.defaultProps = {
 	className: null,
 	showHistogram: true,
+	showInputs: false,
 	tooltipTrigger: 'none',
 	snap: true,
 	stepValue: 1,
@@ -802,6 +854,7 @@ const mapStateToProps = (state, props) => {
 	return {
 		options,
 		isLoading: state.isLoading[props.componentId],
+		themePreset: state.config.themePreset,
 		range,
 		selectedValue: state.selectedValues[props.componentId]
 			? state.selectedValues[props.componentId].value
